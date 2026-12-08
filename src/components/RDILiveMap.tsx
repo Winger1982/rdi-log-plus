@@ -10,7 +10,7 @@ import {
 } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import { supabase } from '../lib/supabase';
-import { contactCompanion, previewCompanion, tuneAimSpot } from '../lib/rotor-companion';
+import { contactCompanion, previewCompanion, tuneAimSpot, tuneOnlyCompanion } from '../lib/rotor-companion';
 
 type DistanceUnit = 'KM' | 'MI';
 type DataMode = 'OFFLINE' | 'ONLINE';
@@ -827,20 +827,24 @@ const dxCoords =
     }
   }
 
-  async function runTuneAimRequest(station?: MapStation, bearing?: number, approximate = false, distance = 0) {
+  async function runTuneAimRequest(station?: MapStation, bearing?: number, distance = 0) {
     if (companionInFlight.current) return;
     companionInFlight.current = true;
     setCompanionBusy(true);
     try {
       if (station) {
-        if (!stationProfile?.gridSquare?.trim() || approximate || distance === 0 || bearing === undefined) {
-          throw new Error('Tune + Aim needs your saved grid and a resolved station location.');
-        }
         if (station.source !== 'CRX' && station.source !== 'CLUSTERDX') {
-          throw new Error('Choose a live DX spot for Tune + Aim.');
+          throw new Error('Choose a live DX spot.');
         }
         setTuneAimStatus(`Sending ${station.callsign} to the Companion…`);
-        setTuneAimStatus(await contactCompanion(pairedCode, tuneAimSpot(station, bearing)));
+        if (bearing === undefined) {
+          setTuneAimStatus(await tuneOnlyCompanion(pairedCode, station));
+        } else {
+          if (!stationProfile?.gridSquare?.trim() || distance === 0) {
+            throw new Error('Tune + Aim needs your saved grid and a resolved station away from your location.');
+          }
+          setTuneAimStatus(await contactCompanion(pairedCode, tuneAimSpot(station, bearing)));
+        }
       } else {
         const code = pairingCode.trim();
         setTuneAimStatus('Connecting to the Companion…');
@@ -1048,8 +1052,8 @@ const dxCoords =
                 eventHandlers={{
                   click: () => {
                     setSelectedCallsign(station.callsign);
-                    if (showTuneAim && pairedCode) {
-                      void runTuneAimRequest(station, bearing, isApproximateLocation, distance);
+                    if (showTuneAim && pairedCode && !isApproximateLocation) {
+                      void runTuneAimRequest(station, bearing, distance);
                     }
                   },
                 }}
@@ -1081,8 +1085,20 @@ const dxCoords =
                     <div><strong>Bearing:</strong> {Math.round(bearing)}°</div>
                     <div><strong>Direction:</strong> {compass}</div>
                     <div style={rotorTextStyle}>
-                      Turn rotor to {Math.round(bearing)}°
+                      {isApproximateLocation
+                        ? `Estimated bearing ${Math.round(bearing)}°`
+                        : `Turn rotor to ${Math.round(bearing)}°`}
                     </div>
+                    {showTuneAim && pairedCode && isApproximateLocation && station.source === 'CRX' && (
+                      <button
+                        type="button"
+                        style={refreshButtonStyle}
+                        disabled={companionBusy}
+                        onClick={() => void runTuneAimRequest(station)}
+                      >
+                        Tune only
+                      </button>
+                    )}
                   </div>
                 </Popup>
               </CircleMarker>
