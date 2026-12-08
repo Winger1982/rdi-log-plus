@@ -10,7 +10,7 @@ import {
 } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import { supabase } from '../lib/supabase';
-import { contactCompanion, tuneAimSpot } from '../lib/rotor-companion';
+import { contactCompanion, previewCompanion, tuneAimSpot } from '../lib/rotor-companion';
 
 type DistanceUnit = 'KM' | 'MI';
 type DataMode = 'OFFLINE' | 'ONLINE';
@@ -812,6 +812,21 @@ const dxCoords =
 
   const hasWeatherApiKey = OPENWEATHER_API_KEY.trim().length > 0;
 
+  async function runPreviewTest() {
+    if (!pairedCode || companionInFlight.current) return;
+    companionInFlight.current = true;
+    setCompanionBusy(true);
+    setTuneAimStatus('Sending preview test to the Companion…');
+    try {
+      setTuneAimStatus(await previewCompanion(pairedCode));
+    } catch (error) {
+      setTuneAimStatus(error instanceof Error ? error.message : 'Preview test failed.');
+    } finally {
+      companionInFlight.current = false;
+      setCompanionBusy(false);
+    }
+  }
+
   async function runTuneAimRequest(station?: MapStation, bearing?: number, approximate = false, distance = 0) {
     if (companionInFlight.current) return;
     companionInFlight.current = true;
@@ -886,6 +901,17 @@ const dxCoords =
               }}
             >
               {pairedCode ? 'Disconnect Tune + Aim' : 'Tune + Aim'}
+            </button>
+          )}
+
+          {showTuneAim && pairedCode && (
+            <button
+              type="button"
+              style={refreshButtonStyle}
+              disabled={companionBusy}
+              onClick={() => void runPreviewTest()}
+            >
+              Preview test
             </button>
           )}
 
