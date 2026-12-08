@@ -20,6 +20,7 @@ const ALLOWED_ORIGINS = [
   'http://localhost:5173',
   'https://rdi-log-plus.vercel.app',
   process.env.FRONTEND_ORIGIN,
+  process.env.TUNE_AIM_PREVIEW_ORIGIN?.trim(),
 ].filter(Boolean);
 
 const CRX_API_URL =
