@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import {
   Circle,
@@ -10,6 +10,7 @@ import {
 } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import { supabase } from '../lib/supabase';
+import { contactCompanion, tuneAimSpot } from '../lib/rotor-companion';
 
 type DistanceUnit = 'KM' | 'MI';
 type DataMode = 'OFFLINE' | 'ONLINE';
@@ -413,6 +414,15 @@ export default function RDILiveMap({
 }: RDILiveMapProps) {
   
   const [selectedCallsign, setSelectedCallsign] = useState<string | null>(null);
+  const [showTuneAim] = useState(() =>
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tuneAim') === '1',
+  );
+  const [showPairing, setShowPairing] = useState(false);
+  const [pairingCode, setPairingCode] = useState('');
+  const [pairedCode, setPairedCode] = useState('');
+  const [tuneAimStatus, setTuneAimStatus] = useState('');
+  const [companionBusy, setCompanionBusy] = useState(false);
+  const companionInFlight = useRef(false);
   const [bridgeSpots, setBridgeSpots] = useState<MapStation[]>([]);
   const [stationLocations, setStationLocations] = useState<StationLocationRecord[]>([]);
   const [stationLocationsLoaded, setStationLocationsLoaded] = useState(false);
@@ -802,6 +812,37 @@ const dxCoords =
 
   const hasWeatherApiKey = OPENWEATHER_API_KEY.trim().length > 0;
 
+  async function runTuneAimRequest(station?: MapStation, bearing?: number, approximate = false, distance = 0) {
+    if (companionInFlight.current) return;
+    companionInFlight.current = true;
+    setCompanionBusy(true);
+    try {
+      if (station) {
+        if (!stationProfile?.gridSquare?.trim() || approximate || distance === 0 || bearing === undefined) {
+          throw new Error('Tune + Aim needs your saved grid and a resolved station location.');
+        }
+        if (station.source !== 'CRX' && station.source !== 'CLUSTERDX') {
+          throw new Error('Choose a live DX spot for Tune + Aim.');
+        }
+        setTuneAimStatus(`Sending ${station.callsign} to the Companion…`);
+        setTuneAimStatus(await contactCompanion(pairedCode, tuneAimSpot(station, bearing)));
+      } else {
+        const code = pairingCode.trim();
+        setTuneAimStatus('Connecting to the Companion…');
+        await contactCompanion(code);
+        setPairedCode(code);
+        setPairingCode('');
+        setShowPairing(false);
+        setTuneAimStatus('Companion paired. Click a live spot for Tune + Aim.');
+      }
+    } catch (error) {
+      setTuneAimStatus(error instanceof Error ? error.message : 'Tune + Aim failed.');
+    } finally {
+      companionInFlight.current = false;
+      setCompanionBusy(false);
+    }
+  }
+
   if (!myCoords) {
     return (
       <section style={panelStyle}>
@@ -829,6 +870,25 @@ const dxCoords =
 
           <div style={sourceBadgeStyle}>{sourceSummary}</div>
 
+          {showTuneAim && (
+            <button
+              type="button"
+              style={refreshButtonStyle}
+              aria-expanded={showPairing}
+              disabled={companionBusy}
+              onClick={() => {
+                if (pairedCode) {
+                  setPairedCode('');
+                  setTuneAimStatus('Companion disconnected.');
+                } else {
+                  setShowPairing((open) => !open);
+                }
+              }}
+            >
+              {pairedCode ? 'Disconnect Tune + Aim' : 'Tune + Aim'}
+            </button>
+          )}
+
           {dataMode === 'ONLINE' && (
             <button
               type="button"
@@ -841,6 +901,26 @@ const dxCoords =
           )}
         </div>
       </div>
+
+      {showTuneAim && showPairing && (
+        <form
+          style={headerRowStyle}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (pairingCode.trim()) void runTuneAimRequest();
+          }}
+        >
+          <label>
+            Companion pairing code{' '}
+            <input type="password" value={pairingCode} autoComplete="off"
+              onChange={(event) => setPairingCode(event.target.value)} />
+          </label>
+          <button type="submit" style={refreshButtonStyle} disabled={companionBusy || !pairingCode.trim()}>
+            Pair Companion
+          </button>
+        </form>
+      )}
+      {showTuneAim && tuneAimStatus && <p role="status" style={statusStyle}>{tuneAimStatus}</p>}
 
       <div style={{ ...mapWrapStyle, background: getMapBackground(activeMapTheme) }}>
         <MapContainer
@@ -940,7 +1020,12 @@ const dxCoords =
                 center={[coords.lat, coords.lon]}
                 radius={station.isActive ? 8 : 6}
                 eventHandlers={{
-                  click: () => setSelectedCallsign(station.callsign),
+                  click: () => {
+                    setSelectedCallsign(station.callsign);
+                    if (showTuneAim && pairedCode) {
+                      void runTuneAimRequest(station, bearing, isApproximateLocation, distance);
+                    }
+                  },
                 }}
                 pathOptions={{
                   color: '#ffffff',
