@@ -568,7 +568,7 @@ const insertStationLocation = async (record: {
   }
 
   const response = await fetch(
-    `${BRIDGE_BASE_URL}/api/spots?loadSize=25`,
+    `${BRIDGE_BASE_URL}/api/spots?loadSize=100`,
     {
       headers:
         Object.keys(headers).length > 0
