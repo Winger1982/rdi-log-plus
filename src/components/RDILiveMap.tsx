@@ -950,7 +950,11 @@ const dxCoords =
           </button>
         </form>
       )}
-      {showTuneAim && tuneAimStatus && <p role="status" style={statusStyle}>{tuneAimStatus}</p>}
+      {showTuneAim && (
+        <div role="status">
+          {tuneAimStatus && <p style={tuneAimStatusStyle}>{tuneAimStatus}</p>}
+        </div>
+      )}
 
       <div style={{ ...mapWrapStyle, background: getMapBackground(activeMapTheme) }}>
         <MapContainer
@@ -1364,6 +1368,17 @@ const legendDotStyle: CSSProperties = {
   height: '10px',
   borderRadius: '999px',
   display: 'inline-block',
+};
+
+const tuneAimStatusStyle: CSSProperties = {
+  margin: '0 0 0.85rem',
+  padding: '0.5rem 0.75rem',
+  background: 'rgba(70, 130, 220, 0.12)',
+  color: '#e5eef7',
+  border: '1px solid rgba(120, 170, 255, 0.28)',
+  borderRadius: '10px',
+  fontSize: '0.82rem',
+  overflowWrap: 'anywhere',
 };
 
 const statusStyle: CSSProperties = {
